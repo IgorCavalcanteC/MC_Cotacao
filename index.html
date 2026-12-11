@@ -189,7 +189,7 @@ textarea.in{height:76px;padding:10px 12px;resize:vertical}
   <section class="card"><div class="ch"><span class="dot"></span>ENTREGA<span class="opt" id="entO">sem frete</span></div><div class="cb">
     <div class="f"><span class="lbl">Estado de destino</span><div class="ufs" id="ufs"></div></div>
     <div class="f"><span class="lbl">Frete de envio</span><div class="seg" id="env"><button data-v="">Sem frete</button><button data-v="PAC">PAC</button><button data-v="SEDEX">SEDEX</button></div></div>
-    <div class="f" id="fvBox"><label class="lbl" for="fv">Valor do frete (R$) <i>— tabela aprox., pode ajustar</i></label><input class="in" id="fv" inputmode="decimal"><p class="fnote">Embutido nos preços dos itens, sem mexer na margem.</p></div>
+    <div class="f" id="fvBox"><label class="lbl" for="fv">Valor do frete (R$) <i>— tabela aprox., pode ajustar</i></label><input class="in" id="fv" inputmode="decimal"><p class="fnote">Não entra no preço dos itens; vai na proposta como valor à parte.</p></div>
   </div></section>
 
   <section class="card"><div class="ch"><span class="dot"></span>PRECIFICAÇÃO<span class="opt">uso interno</span></div><div class="cb">
@@ -690,7 +690,7 @@ function calc(it,custo,extra){
 const fVenda=p=>p.env?Math.max(0,num(p.fv)):0;
 function totals(p){
   const ks=p.items.map(it=>cost(it,p.frete)), ksum=ks.reduce((a,k,i)=>a+k*p.items[i].q,0), F=fVenda(p);
-  const rows=p.items.map((it,i)=>({it,r:calc(it,ks[i],ksum?F*ks[i]/ksum:0)}));
+  const rows=p.items.map((it,i)=>({it,r:calc(it,ks[i],0)})); // frete de envio não entra na precificação
   const sub=rows.reduce((a,x)=>a+x.r.venda,0), desc=Math.min(num(p.cond.desc),sub);
   const luc=rows.reduce((a,x)=>a+x.r.lucro,0)-desc*(1-IMP_VENDA);
   return {rows,sub,desc,tot:sub-desc,luc,F,qt:p.items.reduce((a,i)=>a+i.q,0)};
@@ -724,7 +724,7 @@ function render(){
   const T=totals(D);
   $('edt').textContent='Editando proposta salva'+(D.cli.nome?' · '+D.cli.nome:'');$('edt').classList.toggle('hid',!D.id);
   $('tV').textContent=brl(T.tot);
-  $('tS').textContent=D.items.length?`${D.items.length} produto${D.items.length>1?'s':''} · ${T.qt} unid.${T.desc?' · desconto '+brl(T.desc):''}${T.F?' · frete '+brl(T.F)+' embutido':''}`:'Nenhum item ainda';
+  $('tS').textContent=D.items.length?`${D.items.length} produto${D.items.length>1?'s':''} · ${T.qt} unid.${T.desc?' · desconto '+brl(T.desc):''}${T.F?' · frete '+brl(T.F)+' à parte':''}`:'Nenhum item ainda';
   $('lV').textContent=D.items.length?brl(T.luc):'—';$('lM').textContent=T.tot?pct(T.luc/T.tot):'—';
   $('nIt').textContent=D.items.length?D.items.length+(D.items.length>1?' itens':' item'):'';
   $('list').innerHTML=T.rows.length?T.rows.map(({it,r},i)=>`
@@ -799,7 +799,7 @@ function buildPDF(p){
   doc.setFontSize(11.5);doc.text(brl(p.tot),R-3,y+6.1,{align:'right'});y+=12;
   if(y+40>280){doc.addPage();y=20}
   y=bar('CONDIÇÕES COMERCIAIS',y);
-  const k=p.cond;y=kv([['Validade',`${k.val} dias corridos a partir da data de emissão`],['Prazo de entrega',k.ent||'A combinar'],['Pagamento',k.pag||'A combinar'],['Frete',p.env&&p.uf?`Incluso nos valores – envio via ${p.env} (Correios) para ${p.uf}`:(k.fre||'A combinar')],['Tributos','Valores expressos em Reais (R$), com os tributos incidentes já inclusos.'],['Observações',k.obs||'—']],y)+7;
+  const k=p.cond;y=kv([['Validade',`${k.val} dias corridos a partir da data de emissão`],['Prazo de entrega',k.ent||'A combinar'],['Pagamento',k.pag||'A combinar'],['Frete',p.env&&p.uf?`Envio via ${p.env} (Correios) para ${p.uf}: ${brl(p.fv)} (não incluso nos valores)`:(k.fre||'A combinar')],['Tributos','Valores expressos em Reais (R$), com os tributos incidentes já inclusos.'],['Observações',k.obs||'—']],y)+7;
   if(y+28>285){doc.addPage();y=20}
   doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...INK);
   doc.text('Certos de que nossa proposta atende às suas necessidades, aguardamos seu retorno e permanecemos à disposição.',M,y,{maxWidth:W-2*M,align:'justify'});y+=6;doc.text('Atenciosamente,',M,y);y+=11;
@@ -838,7 +838,7 @@ function check(){if(!D.items.length){toast('Inclua ao menos um item');return fal
 $('bSave').onclick=async()=>{if(!check())return;const r=commit('salva');await share(r,false);toast('Proposta salva')};
 $('bSend').onclick=async()=>{if(!check())return;const r=commit('enviada');if(await share(r,true))toast('Proposta registrada como enviada')};
 $('bPrev').onclick=()=>{if(!D.items.length){toast('Inclua ao menos um item');return}const T=totals(D);
-  const pv={num:D.num||nextNum(),at:Date.now(),cli:D.cli,uf:D.uf,env:D.env,cond:{...D.cond,desc:T.desc},items:T.rows.map(({it,r})=>({...it,u:r.unit})),sub:T.sub,desc:T.desc,tot:T.tot};
+  const pv={num:D.num||nextNum(),at:Date.now(),cli:D.cli,uf:D.uf,env:D.env,fv:fVenda(D),cond:{...D.cond,desc:T.desc},items:T.rows.map(({it,r})=>({...it,u:r.unit})),sub:T.sub,desc:T.desc,tot:T.tot};
   const u=URL.createObjectURL(buildPDF(pv).output('blob'));const w=window.open(u,'_blank');if(!w)download(buildPDF(pv).output('blob'),'Prévia.pdf')};
 let armN=0;$('bNew').onclick=()=>{if(D.items.length&&!D.id&&!armN){armN=1;$('bNew').textContent='Descartar? Toque de novo';setTimeout(()=>{armN=0;$('bNew').textContent='Nova cotação'},2500);return}
   armN=0;$('bNew').textContent='Nova cotação';const mg=D.mg,fr=D.frete;D=blank();D.mg=mg;D.frete=fr;fill();render();scrollTo(0,0);toast('Nova cotação')};
